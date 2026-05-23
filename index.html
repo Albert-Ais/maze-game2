@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Online Maze Multiplayer</title>
+
+<style>
+body { margin:0; overflow:hidden; background:black; }
+canvas { display:block; }
+#ui {
+  position:absolute;
+  top:10px;
+  left:10px;
+  color:white;
+  font-family:Arial;
+  background:rgba(0,0,0,0.7);
+  padding:10px;
+}
+</style>
+</head>
+
+<body>
+<canvas id="c"></canvas>
+<div id="ui">Connecting...</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let world = null;
+let myId = null;
+
+socket.on("connect", () => myId = socket.id);
+socket.on("state", (data) => world = data);
+
+const keys = {};
+addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+let x = 100, y = 100;
+let camX = 0, camY = 0;
+
+// ---------- UPDATE ----------
+function update(){
+  let speed = 4;
+
+  if(keys["w"]) y -= speed;
+  if(keys["s"]) y += speed;
+  if(keys["a"]) x -= speed;
+  if(keys["d"]) x += speed;
+
+  camX = x - canvas.width / 2;
+  camY = y - canvas.height / 2;
+
+  socket.emit("move", { x, y });
+}
+
+// ---------- DRAW ----------
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if(!world){
+    ctx.fillStyle="white";
+    ctx.fillText("Connecting...",50,50);
+    return;
+  }
+
+  // players
+  for(let id in world.players){
+    let p = world.players[id];
+
+    ctx.fillStyle = (id === myId) ? "lime" : "red";
+    ctx.fillRect(p.x - camX, p.y - camY, 12, 12);
+
+    if(p.hasExit){
+      ctx.fillStyle="white";
+      ctx.fillRect(p.exit.x - camX, p.exit.y - camY, 12, 12);
+    }
+  }
+
+  // items
+  for(let f of world.fragments){
+    if(!f.collectedBy){
+      ctx.fillStyle="cyan";
+      ctx.fillRect(f.x - camX, f.y - camY, 5, 5);
+    }
+  }
+
+  for(let k of world.keys){
+    if(!k.collectedBy){
+      ctx.fillStyle="gold";
+      ctx.fillRect(k.x - camX, k.y - camY, 6, 6);
+    }
+  }
+
+  // UI
+  if(world.players[myId]){
+    let me = world.players[myId];
+    document.getElementById("ui").innerHTML =
+      `Fragments: ${me.fragments}/9<br>` +
+      `Keys: ${me.keys}/9`;
+  }
+}
+
+// ---------- LOOP ----------
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
